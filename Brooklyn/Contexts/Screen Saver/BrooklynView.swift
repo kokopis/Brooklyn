@@ -19,7 +19,8 @@ final class BrooklynView: ScreenSaverView {
     // MARK: Constant
     private enum Constant {
         static let secondPerFrame = 1.0 / 30.0
-        static let backgroundColor = NSColor(red: 0.00, green: 0.01, blue: 0.00, alpha:1.0)
+        static let backgroundColor = NSColor(red: 0.00, green: 0.00, blue: 0.00, alpha:1.0)
+        static let willStopNotification = Notification.Name("com.apple.screensaver.willstop")
     }
     
     // MARK: Outlets
@@ -28,6 +29,9 @@ final class BrooklynView: ScreenSaverView {
     // MARK: Properties
     private let manager = BrooklynManager(mode: .screensaver)
     private lazy var preferences = PreferencesWindowController(windowNibName: PreferencesWindowController.identifier)
+
+    // Observer token for distributed notification
+    private var willStopObserver: NSObjectProtocol?
 
     // MARK: Initialization
     required init?(coder decoder: NSCoder) {
@@ -40,6 +44,12 @@ final class BrooklynView: ScreenSaverView {
         super.init(frame: frame, isPreview: isPreview)
         animationTimeInterval = Constant.secondPerFrame
         configure()
+    }
+
+    deinit {
+        if let token = willStopObserver {
+            DistributedNotificationCenter.default().removeObserver(token)
+        }
     }
 }
 
@@ -63,6 +73,7 @@ private extension BrooklynView {
     func configure() {
         defineLayer()
         setupLayer()
+        observeScreensaverWillStopIfNeeded()
     }
     
     func defineLayer() {
@@ -73,6 +84,15 @@ private extension BrooklynView {
     
     func setupLayer() {
         videoLayer.player = manager.player
+    }
+
+    func observeScreensaverWillStopIfNeeded() {
+        // Only observe in the real screensaver host, not in preview panes
+        guard isPreview == false else { return }
+        willStopObserver = DistributedNotificationCenter.default().addObserver(forName: Constant.willStopNotification, object: nil, queue: .main) { _ in
+            // Force-terminate the LegacyScreenSaver process to avoid the hang
+            exit(0)
+        }
     }
 }
 
